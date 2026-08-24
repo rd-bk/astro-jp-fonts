@@ -1,0 +1,18 @@
+# 改行コードを LF に固定 (Windows/macOS 混在でも CRLF を入れない)
+* text=auto eol=lf
+
+# Windows バッチは CRLF が必須なので維持
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# バイナリは EOL 変換しない (破損防止)
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.pdf  binary
+*.zip  binary
+*.gz   binary
+*.exe  binary
+*.dll  binary
