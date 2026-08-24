@@ -1,6 +1,6 @@
 {
   "name": "astro-jp-fonts",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "description": "和文サイト向けのビルド時フォントサブセット化。ソースに実在する文字だけを残した woff2 と @font-face を生成する",
   "type": "module",
   "license": "MIT",
