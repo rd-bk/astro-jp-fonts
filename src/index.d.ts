@@ -91,6 +91,8 @@ export interface JpFontsOptions {
 }
 
 export interface BuiltFace {
+  /** `<key>-<weight|var>`。manifest.json の files マップの key */
+  id: string;
   key: string;
   family: string;
   file: string;

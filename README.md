@@ -165,6 +165,26 @@ source: { google: 'M PLUS Rounded 1c' }                 // Google Fonts から�
 Fontsource 側が 100 個超の chunk に割っていて 1 ファイルに戻せないので、`url` で
 google/fonts の可変 TTF を直接取ること（該当時はエラーで案内する）。
 
+## preload を書く
+
+出力名には入力由来の content hash が入るので、`<link rel="preload">` は
+`manifest.json` の `files` から引く。**ファーストビューに出る face だけ**にすること
+（全部 preload すると帯域を食い合って逆に遅くなる）。
+
+```astro
+---
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const fonts = JSON.parse(
+  readFileSync(resolve(process.cwd(), 'public/fonts/manifest.json'), 'utf-8')
+);
+---
+<link rel="preload" as="font" type="font/woff2" href={`/fonts/${fonts.files['inter-400']}`} crossorigin />
+```
+
+`files` の key は `<key>-<weight>`（可変フォントは `<key>-var`）。
+
 ## カバレッジ検査
 
 サブセット化の唯一の危険は「無い字が豆腐になる」ことで、しかも1文字だけ□でも見落とす。

@@ -69,6 +69,9 @@ test('静的ウェイトを切り出し、CSS と manifest を書く', async () 
   assert.equal(manifest.faces.length, 1);
   assert.equal(manifest.faces[0].file, face.file);
   assert.ok(manifest.charsetSize > 0);
+  // preload を書くための引き当て表
+  assert.equal(manifest.files['barlow-condensed-600'], face.file);
+  assert.equal(manifest.faces[0].id, 'barlow-condensed-600');
 
   // 収集した文字が実際に入っている
   const info = await readFontInfo(await readFile(join(root, 'public/fonts', face.file)));
@@ -125,6 +128,7 @@ test('可変フォントは可変のまま保持し、weightRange を fvar か�
   const face = result.faces[0];
   assert.match(face.file, /^outfit-var-[0-9a-f]{8}\.woff2$/);
   assert.equal(face.weight, '100 900');
+  assert.equal(face.id, 'outfit-var');
 
   const info = await readFontInfo(await readFile(join(root, 'public/fonts', face.file)));
   assert.deepEqual(info.axes.map((a) => a.tag), ['wght']);

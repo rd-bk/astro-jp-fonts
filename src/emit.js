@@ -43,7 +43,12 @@ export async function writeManifest(outDir, faces, { root, publicPath, charsetSi
     generator: 'astro-jp-fonts',
     publicPath,
     charsetSize,
+    /* preload link を書くための引き当て表。
+       `<key>-<weight|var>` → 実ファイル名。出力名の頭と同じ形にしてある。
+       これが無いと利用側が faces を毎回 map に畳む羽目になる */
+    files: Object.fromEntries(faces.map((f) => [f.id, f.file])),
     faces: faces.map((f) => ({
+      id: f.id,
       key: f.key,
       family: f.family,
       file: f.file,

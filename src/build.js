@@ -133,6 +133,8 @@ export async function buildFonts(options, { root = process.cwd(), logger } = {})
     totalOut += bytes;
 
     faces.push({
+      /* 出力名の頭と同じ形。manifest の files マップの key になる */
+      id: `${job.font.key}-${job.weight ?? 'var'}`,
       key: job.font.key,
       family: job.font.family,
       file: job.file,
