@@ -108,6 +108,17 @@ export async function buildFonts(options, { root = process.cwd(), logger } = {})
     }
   }
 
+  /* 同じ原本を複数ウェイトに使っている job に印を付ける。
+     可変フォントなら軸を固定すれば別ウェイトになるので正しいが、
+     静的フォントだと**中身が同じ face が weight 違いで並ぶ**という
+     気づけない事故になる。後段（runSubset）で握り潰さずに落とす */
+  const byInput = new Map();
+  for (const job of jobs) {
+    const k = `${job.font.key}|${job.inputPath}`;
+    byInput.set(k, (byInput.get(k) ?? 0) + 1);
+  }
+  for (const job of jobs) job.sharedInput = byInput.get(`${job.font.key}|${job.inputPath}`) > 1;
+
   /* 3. 残骸を消す（自分の名前規則に合うものと、前回の manifest に載っていたものだけ） */
   await removeStale(config, jobs.map((j) => j.file), log);
 
@@ -188,6 +199,17 @@ async function runSubset(job, config, charset, log) {
     /* 静的フォントに wght を固定しようとした場合。原本が可変かどうかは
        読んでみないと分からないので、失敗したら固定なしでやり直す。
        ユーザーが明示的に pinAxes を書いていたときだけ黙らずに投げる */
+    if (err?.code === 'AXIS_NOT_FOUND' && job.sharedInput) {
+      throw new Error(
+        `${job.font.family}: 静的フォント1本を ${job.font.weights.join(' / ')} の` +
+          '全ウェイトに使っている。このままだと**中身が同じ face が weight 違いで並ぶ**。\n' +
+          `  原本: ${job.inputLabel}\n` +
+          "  ウェイトごとに原本を指すこと。source に {weight} を埋め込める:\n" +
+          "    source: 'fonts-source/foo-{weight}.ttf'\n" +
+          '  1ファイルで全ウェイトを賄いたいなら、可変フォントを入力にして variable: true にする',
+        { cause: err }
+      );
+    }
     if (err?.code === 'AXIS_NOT_FOUND' && !job.font.pinAxes) {
       log.info('    （可変軸を持たないので固定せずに切り出す）');
       return subsetOnce({

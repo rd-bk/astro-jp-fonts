@@ -156,10 +156,17 @@ npx astro-jp-fonts why 叫     # その文字がどのファイル由来か（�
 
 ```js
 source: 'fonts-source/foo.ttf'                          // ローカルの原本
+source: 'fonts-source/foo-{weight}.ttf'                 // ウェイトごとに別ファイル
+source: (weight) => `fonts-source/foo-${weight}.ttf`    // 関数でもよい
 source: { fontsource: '@fontsource/line-seed-jp', subset: 'japanese' }
 source: { url: 'https://…/Foo%5Bwght%5D.ttf', file: 'foo-var.ttf' }  // 取得して originalsDir に置く
 source: { google: 'M PLUS Rounded 1c' }                 // Google Fonts から素の TTF を取得
 ```
+
+静的フォントは**ウェイトごとに別ファイル**なのが普通なので、複数ウェイトを
+1つのパスで指すと「中身が同じ face が weight 違いで並ぶ」事故になる。
+これは黙って通さずビルドを落とすので、`{weight}` で分けること
+（1ファイルで全ウェイトを賄いたいなら可変フォントを入力にして `variable: true`）。
 
 `fontsource` が一番軽い（原本を repo に持たなくて済む）。ただし**和文の可変フォント**は
 Fontsource 側が 100 個超の chunk に割っていて 1 ファイルに戻せないので、`url` で

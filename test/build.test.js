@@ -159,6 +159,44 @@ test('静的フォントに weights を指定しても落ちない（軸が無�
   assert.equal(result.faces[0].weight, 600);
 });
 
+test('source の {weight} がウェイトごとの原本を指す', async () => {
+  const root = await makeProject();
+  await mkdir(join(root, 'fonts-source'), { recursive: true });
+  // 400 と 600 で別ファイルを置く（中身は同じでよい。解決されるパスを見る）
+  for (const w of [400, 600]) {
+    await writeFile(join(root, 'fonts-source', `bc-${w}.ttf`), await readFile(STATIC_FONT));
+  }
+  const result = await buildFonts(
+    baseOptions(root, [
+      {
+        family: 'Barlow Condensed',
+        weights: [400, 600],
+        source: 'fonts-source/bc-{weight}.ttf',
+      },
+    ]),
+    { root, logger: quiet }
+  );
+  assert.deepEqual(
+    result.faces.map((f) => f.id),
+    ['barlow-condensed-400', 'barlow-condensed-600']
+  );
+  assert.notEqual(result.faces[0].file, result.faces[1].file);
+});
+
+test('静的フォント1本を複数ウェイトに使ったら落とす', async () => {
+  const root = await makeProject();
+  await assert.rejects(
+    () =>
+      buildFonts(
+        baseOptions(root, [
+          { family: 'Barlow Condensed', weights: [400, 700], source: STATIC_FONT },
+        ]),
+        { root, logger: quiet }
+      ),
+    /中身が同じ face が weight 違いで並ぶ/
+  );
+});
+
 test('CSS の任意プロパティ（size-adjust / unicode-range）が出る', async () => {
   const root = await makeProject();
   await buildFonts(

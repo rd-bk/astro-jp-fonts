@@ -17,6 +17,20 @@ import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+/**
+ * パスや URL の `{weight}` `{style}` を埋める。
+ *
+ * 静的フォントは**ウェイトごとに別ファイル**なのが普通なので、
+ * `'fonts-source/foo-{weight}.ttf'` のように書けないと複数ウェイトを扱えない。
+ * 関数 `(weight) => path` を渡してもよい。
+ */
+function applyTemplate(value, weight, style = 'normal') {
+  if (typeof value === 'function') return value(weight);
+  return String(value)
+    .replaceAll('{weight}', String(weight ?? 'var'))
+    .replaceAll('{style}', style);
+}
+
 /** consumer 側の node_modules を基準に解決する（pnpm でも壊れないように） */
 function requireFrom(root) {
   return createRequire(pathToFileURL(join(root, 'package.json')));
@@ -95,22 +109,27 @@ export async function resolveInput(font, ctx, weight) {
   const { root, originalsDir, logger } = ctx;
   const src = font.source;
 
-  if (typeof src === 'string') {
-    const path = isAbsolute(src) ? src : join(root, src);
-    if (!existsSync(path)) throw new Error(`${font.family}: 原本が無い ${src}`);
+  if (typeof src === 'string' || typeof src === 'function') {
+    const resolved = applyTemplate(src, weight, font.style);
+    const path = isAbsolute(resolved) ? resolved : join(root, resolved);
+    if (!existsSync(path)) throw new Error(`${font.family}: 原本が無い ${resolved}`);
     return { path, label: relative(root, path) };
   }
 
   if (src.file && !src.url) {
-    const path = isAbsolute(src.file) ? src.file : join(root, src.file);
-    if (!existsSync(path)) throw new Error(`${font.family}: 原本が無い ${src.file}`);
+    const resolved = applyTemplate(src.file, weight, font.style);
+    const path = isAbsolute(resolved) ? resolved : join(root, resolved);
+    if (!existsSync(path)) throw new Error(`${font.family}: 原本が無い ${resolved}`);
     return { path, label: relative(root, path) };
   }
 
   if (src.url) {
-    const name = src.file ?? src.url.split('/').pop().split('?')[0];
+    const url = applyTemplate(src.url, weight, font.style);
+    const name = src.file
+      ? applyTemplate(src.file, weight, font.style)
+      : url.split('/').pop().split('?')[0];
     const dest = isAbsolute(name) ? name : join(originalsDir, decodeURIComponent(name));
-    if (!existsSync(dest)) await download(src.url, dest, logger);
+    if (!existsSync(dest)) await download(url, dest, logger);
     return { path: dest, label: relative(root, dest) };
   }
 
