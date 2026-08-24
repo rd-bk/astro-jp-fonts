@@ -28,10 +28,20 @@ NG のケースでは Fontsource 等の unicode-range 分割配信に戻すこ�
 ## インストール
 
 ```sh
-npm i -D github:rd-bk/astro-jp-fonts
+npm i github:rd-bk/astro-jp-fonts#v0.1.0
 ```
 
 Node 22.12 以上。
+
+**npm 12 以降は git 依存が既定で禁止**（`allow-git=none`）なので、
+そのままだと `EALLOWGIT` で撥ねられる。プロジェクトの `.npmrc` に次を置く。
+
+```ini
+; この package.json に直接書いた git 依存だけを許す（依存の依存は許さない）
+allow-git=root
+```
+
+CI でもこの `.npmrc` がそのまま効く。npm 11 以下では未知の設定として無視されるだけ。
 
 ## 使い方（Astro）
 
