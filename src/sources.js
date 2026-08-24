@@ -120,8 +120,15 @@ export async function resolveInput(font, ctx, weight) {
     const dest = join(originalsDir, `${font.key}-${w}.ttf`);
     if (!existsSync(dest)) {
       const urls = await fetchGoogleTtfUrls(family, font.weights ?? [w]);
-      const url = urls.get(w) ?? urls.values().next().value;
-      if (!url) throw new Error(`${font.family}: ウェイト ${w} の TTF が Google Fonts に無い`);
+      const url = urls.get(w);
+      /* ここで「近いウェイト」に倒さない。別ウェイトの中身が
+         <key>-<w>.ttf という名前で保存され、**気づけない**取り違えになる */
+      if (!url) {
+        throw new Error(
+          `${font.family}: ウェイト ${w} が Google Fonts に無い` +
+            `（取れたのは ${[...urls.keys()].sort((a, b) => a - b).join(', ')}）`
+        );
+      }
       await download(url, dest, logger);
     }
     return { path: dest, label: relative(root, dest) };
