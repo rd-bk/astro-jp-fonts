@@ -17,7 +17,7 @@ import { mkdir, readFile, readdir, stat, unlink, writeFile } from 'node:fs/promi
 import { join, relative } from 'node:path';
 
 import { resolveBaseline, expandRanges } from './baseline.js';
-import { collectChars, toCharset } from './collect.js';
+import { collectChars, globToRegExp, toCharset } from './collect.js';
 import { normalizeConfig } from './config.js';
 import { MANIFEST_NAME, writeCss, writeManifest } from './emit.js';
 import { subsetWithHarfbuzz } from './engines/harfbuzz.js';
@@ -62,17 +62,36 @@ export async function buildFonts(options, { root = process.cwd(), logger } = {})
 
   /* 1. 文字を集める */
   const collected = await collectChars(config.collect);
-  const charset = toCharset(
+  const baseChars =
     resolveBaseline(config.baseline) +
-      (config.extraRanges?.length ? expandRanges(config.extraRanges) : '') +
-      config.extraChars +
-      collected.text
-  );
+    (config.extraRanges?.length ? expandRanges(config.extraRanges) : '') +
+    config.extraChars;
+  const charset = toCharset(baseChars + collected.text);
   log.info(`走査 ${collected.files.length} ファイル / 文字集合 ${[...charset].length} 字`);
 
   await mkdir(config.originalsDir, { recursive: true });
   await mkdir(config.outDir, { recursive: true });
   await writeFile(config.charsetPath, charset, 'utf-8');
+
+  /* ファミリごとに収集範囲を絞る場合の文字集合。
+     多言語サイトで和文フォントにハングルを、ハングルフォントに漢字を
+     載せないためのもの。baseline は常に全ファミリーに入れる */
+  const scopedCharsets = new Map();
+  for (const font of config.fonts) {
+    if (!font.include && !font.exclude) continue;
+    const includeRes = font.include?.map(globToRegExp) ?? null;
+    const excludeRes = font.exclude?.map(globToRegExp) ?? null;
+    let text = '';
+    for (const [rel, chars] of collected.perFile) {
+      if (includeRes && !includeRes.some((re) => re.test(rel))) continue;
+      if (excludeRes && excludeRes.some((re) => re.test(rel))) continue;
+      text += [...chars].join('');
+    }
+    const scoped = toCharset(baseChars + text);
+    scopedCharsets.set(font.key, scoped);
+    await writeFile(scopedCharsetPath(config, font.key), scoped, 'utf-8');
+    log.info(`  ${font.key} は収集範囲を絞って ${[...scoped].length} 字`);
+  }
 
   /* 2. 何を作るかを先に決める（ここに載らないファイルは残骸） */
   const jobs = [];
@@ -84,10 +103,11 @@ export async function buildFonts(options, { root = process.cwd(), logger } = {})
       const pinAxes = font.variable
         ? null
         : (font.pinAxes ?? (weight === null ? null : { wght: weight }));
+      const jobCharset = scopedCharsets.get(font.key) ?? charset;
       const hash = createHash('sha1')
         .update(inputBytes)
         .update('|')
-        .update(charset)
+        .update(jobCharset)
         .update('|')
         .update(String(weight ?? 'var'))
         .update('|')
@@ -103,6 +123,10 @@ export async function buildFonts(options, { root = process.cwd(), logger } = {})
         inputPath: input.path,
         inputLabel: input.label,
         inputBytes,
+        charset: jobCharset,
+        charsetPath: scopedCharsets.has(font.key)
+          ? scopedCharsetPath(config, font.key)
+          : config.charsetPath,
         file: outputName(font.key, weight, hash),
       });
     }
@@ -135,7 +159,7 @@ export async function buildFonts(options, { root = process.cwd(), logger } = {})
     } else {
       const label = `${job.font.family}${job.weight ? ` ${job.weight}` : ' (可変)'}`;
       log.info(`  作る ${label} → ${job.file}`);
-      const bytes = await runSubset(job, config, charset, log);
+      const bytes = await runSubset(job, config, job.charset, log);
       await writeFile(dest, bytes);
       built++;
       log.info(`    ${(bytes.length / 1024).toFixed(1)} KB（元 ${(job.inputBytes.length / 1024).toFixed(1)} KB / ${job.inputLabel}）`);
@@ -160,6 +184,10 @@ export async function buildFonts(options, { root = process.cwd(), logger } = {})
       variable: job.font.variable,
       bytes,
       originalPath: job.inputPath,
+      /* 収集範囲を絞った face は「dist の全文字」ではなく「自分の範囲の文字」だけを
+         持てばよい。検査がそれを知らないと、載せないと決めた文字を収集漏れとして
+         誤検出する */
+      scopedChars: scopedCharsets.get(job.font.key) ?? null,
     });
   }
 
@@ -184,6 +212,10 @@ export async function buildFonts(options, { root = process.cwd(), logger } = {})
   return { config, charset, charsetSize, faces, files: collected.files, perFile: collected.perFile, built };
 }
 
+function scopedCharsetPath(config, key) {
+  return join(config.originalsDir, `.subset-chars-${key}.txt`);
+}
+
 async function runSubset(job, config, charset, log) {
   try {
     return await subsetOnce({
@@ -191,7 +223,7 @@ async function runSubset(job, config, charset, log) {
       inputPath: job.inputPath,
       inputBytes: job.inputBytes,
       charset,
-      charsetPath: config.charsetPath,
+      charsetPath: job.charsetPath ?? config.charsetPath,
       pinAxes: job.pinAxes,
       hinting: job.font.hinting,
     });

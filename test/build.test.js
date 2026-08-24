@@ -352,3 +352,62 @@ test('カバレッジ検査: skip したページは見ない', async () => {
   });
   assert.equal(skipped.uncovered.includes('社'), false);
 });
+
+test('ファミリごとに収集範囲を絞れる（多言語サイトで和文とハングルを分ける用）', async () => {
+  const root = await makeProject('');
+  await writeFile(join(root, 'src', 'a.astro'), '<p>Wolf</p>');
+  await writeFile(join(root, 'src', 'b.astro'), '<p>Gym</p>');
+
+  const built = await buildFonts(
+    {
+      ...baseOptions(root, [
+        {
+          family: 'Barlow Condensed',
+          key: 'only-a',
+          weights: [600],
+          source: STATIC_FONT,
+          include: ['src/a.astro'],
+        },
+        {
+          family: 'Outfit Variable',
+          key: 'only-b',
+          variable: true,
+          source: VARIABLE_FONT,
+          include: ['src/b.astro'],
+        },
+      ]),
+      baseline: [],
+    },
+    { root, logger: quiet }
+  );
+
+  const codepointsOf = async (face) =>
+    (await readFontInfo(await readFile(join(root, 'public/fonts', face.file)))).codepoints;
+  const has = (cps, ch) => cps.has(ch.codePointAt(0));
+
+  const a = await codepointsOf(built.faces.find((f) => f.key === 'only-a'));
+  const b = await codepointsOf(built.faces.find((f) => f.key === 'only-b'));
+
+  for (const ch of 'Wolf') assert.ok(has(a, ch), `only-a に ${ch} が要る`);
+  for (const ch of 'Gym') assert.ok(!has(a, ch), `only-a に ${ch} は要らない`);
+  for (const ch of 'Gym') assert.ok(has(b, ch), `only-b に ${ch} が要る`);
+  for (const ch of 'Wolf') assert.ok(!has(b, ch), `only-b に ${ch} は要らない`);
+
+  // manifest には範囲の文字集合が残り、検査がそれを見る
+  const manifest = JSON.parse(await readFile(join(root, 'public/fonts', 'manifest.json'), 'utf-8'));
+  assert.ok(manifest.faces.every((f) => typeof f.scopedChars === 'string'));
+
+  // 両方の語が出るページは、2 つの face の和で賄えるので通る
+  await mkdir(join(root, 'dist'), { recursive: true });
+  await writeFile(join(root, 'dist', 'index.html'), '<html><body><p>Wolf Gym</p></body></html>');
+  const ok = await checkCoverage({ root, outDir: 'public/fonts', distDir: 'dist', logger: quiet });
+  assert.equal(ok.ok, true, `失敗: ${JSON.stringify(ok.failures)}`);
+
+  // どちらの範囲にも入れなかった文字は「どの face にも入っていない」で落ちる。
+  // 範囲を絞ると face 単位の収集漏れ判定では拾えなくなるため、この判定が要る
+  await writeFile(join(root, 'dist', 'index.html'), '<html><body><p>Wolf Gym Zzz</p></body></html>');
+  const ng = await checkCoverage({ root, outDir: 'public/fonts', distDir: 'dist', logger: quiet });
+  assert.equal(ng.ok, false);
+  assert.ok(ng.undelivered.includes('Z'));
+  assert.ok(ng.failures.some((f) => f.reason === 'どの face にも入っていない'));
+});

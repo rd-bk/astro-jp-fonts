@@ -75,6 +75,11 @@ export async function checkCoverage({ root = process.cwd(), outDir, distDir, ski
   log.info(`${pages} ページ / ${chars.size} 字を検査`);
 
   const covered = new Set();
+  /* 実際に配るサブセットが持つ codepoint の総和。
+     originals の総和 (covered) だけ見ていると、「原本には在るがどの face の
+     サブセットにも入れていない」文字を見逃す。収集範囲をファミリごとに絞ると
+     これが現実に起きるので、配布側でも突き合わせる */
+  const deliverable = new Set();
   const failures = [];
   const unknownOriginals = [];
 
@@ -85,6 +90,7 @@ export async function checkCoverage({ root = process.cwd(), outDir, distDir, ski
       continue;
     }
     const subset = (await readFontInfo(await readFile(subsetPath))).codepoints;
+    for (const cp of subset) deliverable.add(cp);
 
     const originalPath = face.original ? resolve(root, face.original) : null;
     if (!originalPath || !existsSync(originalPath)) {
@@ -94,7 +100,11 @@ export async function checkCoverage({ root = process.cwd(), outDir, distDir, ski
     const original = (await readFontInfo(await readFile(originalPath))).codepoints;
     for (const cp of original) covered.add(cp);
 
+    /* 収集範囲を絞った face は自分の範囲の文字だけ持てばよい。
+       範囲外は「載せないと決めた文字」なので収集漏れではない */
+    const scope = face.scopedChars ? new Set(face.scopedChars) : null;
     const lost = [...chars].filter((ch) => {
+      if (scope && !scope.has(ch)) return false;
       const cp = ch.codePointAt(0);
       return original.has(cp) && !subset.has(cp);
     });
@@ -103,6 +113,18 @@ export async function checkCoverage({ root = process.cwd(), outDir, distDir, ski
   }
 
   const uncovered = [...chars].filter((ch) => !covered.has(ch.codePointAt(0)));
+  /* 原本には在るのに、どの face のサブセットにも入っていない = 画面で豆腐になる。
+     uncovered (そもそも字形が無い) とは原因が別なので分けて出す */
+  const undelivered = [...chars].filter(
+    (ch) => covered.has(ch.codePointAt(0)) && !deliverable.has(ch.codePointAt(0))
+  );
+  if (undelivered.length) {
+    failures.push({
+      key: '(配布全体)',
+      reason: 'どの face にも入っていない',
+      chars: undelivered.join(''),
+    });
+  }
 
   for (const key of unknownOriginals) {
     log.warn(`原本を確認できないので検査を飛ばした: ${key}`);
@@ -121,5 +143,13 @@ export async function checkCoverage({ root = process.cwd(), outDir, distDir, ski
   if (ok) log.info('収集漏れなし');
   else if (failures.length) log.error('収集対象（include / exclude / baseline）を見直すこと');
 
-  return { ok, pages, chars: chars.size, failures, uncovered: uncovered.join(''), unknownOriginals };
+  return {
+    ok,
+    pages,
+    chars: chars.size,
+    failures,
+    uncovered: uncovered.join(''),
+    undelivered: undelivered.join(''),
+    unknownOriginals,
+  };
 }

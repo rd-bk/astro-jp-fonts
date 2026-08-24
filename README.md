@@ -192,6 +192,39 @@ const fonts = JSON.parse(
 
 `files` の key は `<key>-<weight>`（可変フォントは `<key>-var`）。
 
+## 多言語サイト — ファミリごとに収集範囲を絞る
+
+既定ではプロジェクト全体の文字集合を**全ファミリー**に当てる。
+和文だけなら妥当だが、5 言語のサイトで Noto Sans JP / SC / TC / KR を並べると、
+どのフォントも 5 言語ぶんの文字を抱えて数倍に膨れる。
+しかも「JP にハングルの字形が無い」といった当たり前の警告で検査が埋まる。
+
+`include` / `exclude` をファミリ側に書くと、そのフォントの文字集合だけを絞れる。
+
+```js
+const OTHER = (self) =>
+  ['ja', 'en', 'zh-cn', 'zh-tw', 'ko']
+    .filter((l) => l !== self)
+    .map((l) => `src/i18n/locales/${l}.json`);
+
+jpFonts({
+  fonts: [
+    { family: 'Noto Sans JP', key: 'noto-jp', variable: true,
+      source: { url: '…' }, exclude: OTHER('ja') },
+    { family: 'Noto Sans KR', key: 'noto-kr', variable: true,
+      source: { url: '…' }, exclude: OTHER('ko') },
+  ],
+});
+```
+
+`baseline` は常に全ファミリーに入る。`text()` で外から足した文字は
+ファイルに紐づかないので、範囲を絞ったファミリーには**入らない**。
+
+範囲を絞ると、face 単位の「収集漏れ」判定だけでは豆腐を拾えなくなる
+（載せないと決めた文字と、載せ忘れた文字が区別できない）。
+そのため検査は **「原本には在るのに、どの face のサブセットにも入っていない」**
+という判定も行い、これは失敗にする。
+
 ## カバレッジ検査
 
 サブセット化の唯一の危険は「無い字が豆腐になる」ことで、しかも1文字だけ□でも見落とす。

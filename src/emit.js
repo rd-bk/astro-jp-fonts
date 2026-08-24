@@ -59,6 +59,9 @@ export async function writeManifest(outDir, faces, { root, publicPath, charsetSi
       /* 検査で「元フォントには字形があるのに入っていない = 収集漏れ」を
          判定するために原本のパスを残す。相対で持つと CI でも解決できる */
       original: relative(root, f.originalPath).replace(/\\/g, '/'),
+      /* 収集範囲を絞った face だけ、その範囲の文字集合を残す。
+         検査はこれを見て「載せないと決めた文字」を収集漏れから除く */
+      ...(f.scopedChars ? { scopedChars: f.scopedChars } : {}),
     })),
   };
   await mkdir(outDir, { recursive: true });

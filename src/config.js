@@ -17,6 +17,18 @@ export function slugify(name) {
 
 const abs = (root, p) => (isAbsolute(p) ? p : resolve(root, p));
 
+/** glob / RegExp の配列であることを確かめる。undefined はそのまま通す */
+function normalizeGlobs(value, label) {
+  if (value == null) return null;
+  if (!Array.isArray(value)) throw new Error(`${label} は glob の配列にすること`);
+  for (const v of value) {
+    if (typeof v !== 'string' && !(v instanceof RegExp)) {
+      throw new Error(`${label} の要素は文字列か RegExp にすること`);
+    }
+  }
+  return value;
+}
+
 export function normalizeConfig(options = {}, { root = process.cwd() } = {}) {
   const {
     fonts,
@@ -85,6 +97,14 @@ export function normalizeConfig(options = {}, { root = process.cwd() } = {}) {
       /** 可変軸を固定して静的化するときの軸値（既定は wght をそのウェイトに） */
       pinAxes: font.pinAxes ?? null,
       hinting: font.hinting ?? hinting,
+      /* このファミリだけの収集範囲。多言語サイトで「和文は ja の文言だけ・
+         ハングルは ko の文言だけ」と分けるためのもの。省略するとプロジェクト
+         全体の文字集合を使う（従来どおり）。
+         走査対象そのものは全体の include / exclude で決まり、ここはそこから
+         さらに絞り込む。text() で外から足した文字はファイルに紐づかないので
+         スコープ付きファミリーには入らない */
+      include: normalizeGlobs(font.include, `${font.family}: include`),
+      exclude: normalizeGlobs(font.exclude, `${font.family}: exclude`),
     };
   });
 

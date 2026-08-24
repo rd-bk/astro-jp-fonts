@@ -59,6 +59,15 @@ export interface FontDefinition {
   pinAxes?: Record<string, number>;
   /** TT hinting を残すか（既定 false） */
   hinting?: boolean;
+  /**
+   * このファミリだけの収集範囲（プロジェクト全体の include からさらに絞る）。
+   * 多言語サイトで「和文は ja の文言だけ・ハングルは ko の文言だけ」と
+   * 分けるためのもの。省略すると全体の文字集合を使う。
+   * text() で外から足した文字はファイルに紐づかないので範囲に入らない。
+   */
+  include?: (string | RegExp)[];
+  /** このファミリだけの除外 */
+  exclude?: (string | RegExp)[];
 }
 
 export interface CheckOptions {
@@ -101,6 +110,8 @@ export interface BuiltFace {
   variable: boolean;
   bytes: number;
   originalPath: string;
+  /** include / exclude で範囲を絞った face だけ、その範囲の文字集合が入る */
+  scopedChars: string | null;
 }
 
 export interface BuildResult {
@@ -117,7 +128,10 @@ export interface CheckResult {
   pages: number;
   chars: number;
   failures: { key: string; reason: string; chars: string; file?: string }[];
+  /** どの原本にも字形が無い文字（書体を選び直すしかない。既定では警告） */
   uncovered: string;
+  /** 原本には在るのに、どの face のサブセットにも入っていない文字（＝豆腐。失敗） */
+  undelivered: string;
   unknownOriginals: string[];
 }
 
