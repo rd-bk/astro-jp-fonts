@@ -41,7 +41,15 @@ Node 22.12 以上。
 allow-git=root
 ```
 
-CI でもこの `.npmrc` がそのまま効く。npm 11 以下では未知の設定として無視されるだけ。
+CI の `npm ci` はこの `.npmrc` だけで通る。npm 11 以下では未知の設定として無視されるだけ。
+
+ただし **`.npmrc` だけでは「追加」と「更新」ができない**。
+`npm i <git spec>` の時点では package.json の記述がまだ古く、npm が
+「root 由来の git 依存」と見なせずに撥ねるため。その1回だけ CLI で明示する。
+
+```sh
+npm i github:rd-bk/astro-jp-fonts#v0.1.1 --allow-git=all
+```
 
 ## 使い方（Astro）
 
